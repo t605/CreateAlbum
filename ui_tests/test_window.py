@@ -5,13 +5,16 @@ from pathlib import Path
 import pikepdf
 import pytest
 from PIL import Image
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, QPointF, Qt
+from PySide6.QtGui import QImage, QWheelEvent
 from PySide6.QtWidgets import QApplication, QMessageBox, QPushButton
 
 from core import project
+from core.photos import load_upright
 from ui.album import AlbumWindow
 from ui.cover_picker import CoverPicker
-from ui.preview import Preview
+from ui.loader import to_qimage
+from ui.preview import Preview, fragment_box
 from ui.strings import TEXTS, tr
 from ui_tests.conftest import fingerprints, in_dialog, open_folder, row_of, set_language, shot
 from ui_tests.pictures import EXPECTED, SUBFOLDER
@@ -669,3 +672,121 @@ def test_album_window_says_when_the_pdf_could_not_be_saved(qtbot, window, system
         assert not (tmp_path / "a.pdf").exists()
 
     in_album(qtbot, window, act)
+
+
+def test_close_look_box_stays_inside_the_photo():
+    assert fragment_box((2400, 1800), None) == (990, 690, 1410, 1110)
+    assert fragment_box((2400, 1800), (0, 0)) == (0, 0, 420, 420)
+    assert fragment_box((2400, 1800), (9999, 9999)) == (1980, 1380, 2400, 1800)
+    assert fragment_box((300, 200), (150, 100)) == (50, 0, 250, 200)
+
+
+def detailed_photo(folder) -> Path:
+    """Coloured blocks, so that every part of the photo looks different."""
+    import random
+    rnd = random.Random(7)
+    picture = Image.new("RGB", (2400, 1800))
+    for x in range(0, 2400, 60):
+        for y in range(0, 1800, 60):
+            picture.paste(tuple(rnd.randrange(60, 200) for _ in range(3)), (x, y, x + 60, y + 60))
+    folder.mkdir()
+    picture.save(folder / "blocks.jpg", quality=95)
+    return folder
+
+
+def turn_wheel(widget, up: bool):
+    centre = QPointF(widget.rect().center())
+    QApplication.sendEvent(widget, QWheelEvent(
+        centre, centre, QPoint(), QPoint(0, 120 if up else -120), Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier.NoModifier, Qt.ScrollPhase.NoScrollPhase, False))
+
+
+def drag(qtbot, widget, dx: int, dy: int):
+    start = widget.rect().center()
+    qtbot.mousePress(widget, LEFT, pos=start)
+    for part in (0.5, 1.0):
+        qtbot.mouseMove(widget, start + QPoint(int(dx * part), int(dy * part)))
+    qtbot.mouseRelease(widget, LEFT, pos=start + QPoint(dx, dy))
+
+
+def shows(preview, box) -> bool:
+    """Is the "before" picture exactly this part of the file (enlarged, for a small photo)?"""
+    full, _ = load_upright(preview.path, 100_000)
+    shown = preview.pixmaps[0].toImage().convertToFormat(QImage.Format.Format_RGB32)
+    part = full.crop(box).resize((shown.width(), shown.height()), Image.Resampling.BICUBIC)
+    return shown == to_qimage(part).convertToFormat(QImage.Format.Format_RGB32)
+
+
+def framed(preview) -> tuple:
+    return fragment_box(preview.full.size, preview.center, preview.side)
+
+
+def test_close_look_is_moved_with_the_mouse(qtbot, window, system, tmp_path):
+    folder = detailed_photo(tmp_path / "big")
+    before_files = fingerprints(folder)
+    open_folder(qtbot, window, system, folder)
+
+    def act(preview):
+        wait_pictures(qtbot, preview)
+        assert not preview.overview.isVisible()
+        whole = [p.cacheKey() for p in preview.pixmaps]
+        drag(qtbot, preview.pictures[1], 80, 50)          # the whole photo cannot be dragged
+        assert preview.center is None and [p.cacheKey() for p in preview.pixmaps] == whole
+
+        qtbot.mouseClick(preview.zoom_box, LEFT)
+        wait_pictures(qtbot, preview)
+        assert preview.overview.isVisible() and framed(preview) == (990, 690, 1410, 1110)
+        assert shows(preview, framed(preview))
+
+        for picture in preview.pictures:                  # either side moves both
+            left, top, *_ = framed(preview)
+            after = preview.pixmaps[1].toImage()
+            drag(qtbot, picture, 80, 50)                  # pulled right and down ...
+            wait_pictures(qtbot, preview)
+            assert framed(preview)[0] < left and framed(preview)[1] < top    # ... shows what was left and above
+            assert shows(preview, framed(preview))
+            assert preview.pixmaps[1].toImage() != after
+
+        area = preview.overview.area()                    # a click in the small photo moves the frame there
+        qtbot.mouseClick(preview.overview, LEFT, pos=area.bottomRight().toPoint() - QPoint(3, 3))
+        wait_pictures(qtbot, preview)
+        assert framed(preview) == (1980, 1380, 2400, 1800) and shows(preview, framed(preview))
+        drag(qtbot, preview.pictures[0], -300, -300)      # already at the edge: stays
+        wait_pictures(qtbot, preview)
+        assert framed(preview) == (1980, 1380, 2400, 1800)
+
+        turn_wheel(preview.pictures[0], up=False)         # farther: a larger part
+        wait_pictures(qtbot, preview)
+        assert framed(preview)[2] - framed(preview)[0] == 525 and shows(preview, framed(preview))
+        for _ in range(12):
+            turn_wheel(preview.overview, up=True)
+        wait_pictures(qtbot, preview)
+        assert framed(preview)[2] - framed(preview)[0] == 210 and shows(preview, framed(preview))
+        shot(preview, "preview_he_close_look_moved")
+
+        chosen = framed(preview)
+        preview.fix_box.click()                           # the place stays when the corrections are switched
+        wait_pictures(qtbot, preview)
+        assert framed(preview) == chosen and shows(preview, chosen)
+        assert preview.pixmaps[0].toImage() == preview.pixmaps[1].toImage()
+
+    in_dialog(qtbot, Preview, lambda: window.open_preview(0), act)
+    assert fingerprints(folder) == before_files
+
+
+def test_close_look_starts_in_the_middle_of_the_next_photo(qtbot, window, system, photos):
+    open_folder(qtbot, window, system, photos)
+
+    def act(preview):
+        wait_pictures(qtbot, preview)
+        qtbot.mouseClick(preview.zoom_box, LEFT)
+        wait_pictures(qtbot, preview)
+        turn_wheel(preview.pictures[0], up=True)
+        drag(qtbot, preview.pictures[0], 90, 60)
+        assert preview.center is not None and preview.side != 420
+        qtbot.mouseClick(button(preview, tr("next")), LEFT)     # without waiting: nothing may mix
+        wait_pictures(qtbot, preview)
+        assert preview.center is None and preview.side == 420
+        assert shows(preview, fragment_box(preview.full.size, None))
+
+    in_dialog(qtbot, Preview, lambda: window.open_preview(row_of(window, "01_good.jpg")), act)

@@ -25,7 +25,7 @@ The pictures in these screenshots are drawn, not real photos.
 - [Tests](#tests)
 - [Run from source and build](#run-from-source-and-build)
 - [What it cannot do](#what-it-cannot-do)
-- [What is new in 1.1.0](#what-is-new-in-110)
+- [What is new in 1.2.0](#what-is-new-in-120)
 - [Licence](#licence)
 
 ## What it does
@@ -33,7 +33,7 @@ The pictures in these screenshots are drawn, not real photos.
 | Where | What you see | What you get |
 | --- | --- | --- |
 | **Open folder** | Every photo of a folder or USB stick, with its group and the reason. | A first choice that you can change. |
-| **Large view** | One photo *before* and *after* the corrections, and a close-up. | A decision for this photo: group, corrections on or off. |
+| **Large view** | One photo *before* and *after* the corrections, and a close-up of any part of it. | A decision for this photo: group, corrections on or off. |
 | **Save album** | All the photos of the folder, with your choices. | A folder with copies of all the photos and your choices, to open again later. |
 | **Save chosen** | The kept photos. | A folder with copies of the kept photos, numbered by date. |
 | **Album** | Pages with up to four photos, a title and a cover. | A full-screen slideshow and two kinds of PDF. |
@@ -77,8 +77,9 @@ hand on a Linux Mint computer yet.
    photo is checked.
 2. Look through the tabs **Keep**, **Maybe** and **Leave out**. To move photos, select them and press one of
    the three buttons at the bottom.
-3. Double-click a photo to see it before and after. **Close-up** shows a part of it at its real size.
-   Untick **Improve this photo** to leave it as it is.
+3. Double-click a photo to see it before and after. **Close-up** shows a part of it enlarged: drag either
+   picture with the mouse, or move the frame on the small photo, to choose the part, for example a face.
+   The mouse wheel changes how close you look. Untick **Improve this photo** to leave it as it is.
 4. Press **Save album** to keep your work. The program makes a folder `album-<date>` with copies of the
    photos. Open it again with **Open album** (the file `album.json`) or with **Open folder**.
 5. **Save chosen** copies only the kept photos into a new folder `album-selected`.
@@ -160,7 +161,7 @@ request and every change of `main`.
 | A-01 | Selection, corrections, sharpening, PDF and saving logic | Windows, Linux |
 | A-02 | A folder is sorted into the tabs, with a reason for every photo | Windows, Linux |
 | A-03 | Moving photos between the tabs | Windows, Linux |
-| A-04 | The large view, before and after | Windows, Linux |
+| A-04 | The large view, before and after, and the movable close-up | Windows, Linux |
 | A-05 | Saving an album, opening it again, the question about unsaved changes | Windows, Linux |
 | A-06 | Both PDFs, the pages and the slideshow | Windows, Linux |
 | A-07 | The original photos stay unchanged | Windows, Linux |
@@ -215,9 +216,14 @@ ci/          checks used by GitHub Actions
   place. Think about this before you send them to others.
 - The Windows installer itself speaks Russian and English, not Hebrew.
 
-## What is new in 1.1.0
+## What is new in 1.2.0
 
-- Soft and hazy photos come out visibly sharper, also in the large view.
+- The close-up can be moved: drag the picture or the frame on the small photo, and zoom with the mouse
+  wheel.
+
+### In 1.1.0
+
+- Stronger sharpening of soft and hazy photos. It cannot bring back detail that a blurred photo has lost.
 - The cover photo is chosen from thumbnails, also from another folder.
 - Three ways to lose work are fixed: changes made while an album is being saved, opening a saved album as a
   folder, and saving a PDF to a full disk.
