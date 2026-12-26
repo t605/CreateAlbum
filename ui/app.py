@@ -23,7 +23,8 @@ def dark_title_bar(window):
         pass
 
 
-def run(argv: list[str]) -> int:
+def run(argv: list[str], leave=None) -> int:
+    """`leave` is called with the exit code while the window and the application still exist."""
     if sys.platform == "win32":
         # Without this the Windows taskbar shows the Python icon instead of the logo.
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("CreateAlbum.App")
@@ -40,4 +41,8 @@ def run(argv: list[str]) -> int:
     window.show()
     if sys.platform == "win32":
         dark_title_bar(window)
-    return app.exec()
+    code = app.exec()
+    settings().sync()
+    if leave:
+        leave(code)
+    return code
