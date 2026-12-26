@@ -54,7 +54,8 @@ It reads JPEG, PNG, HEIC/HEIF (iPhone), WebP, BMP and TIFF.
 2. Run it. No administrator rights and no Python are needed.
    The program is not code-signed, so Windows may show "Windows protected your PC": press **More info**,
    then **Run anyway**.
-3. To remove it: **Settings > Apps > Installed apps > CreateAlbum**. Your settings and log stay.
+3. To remove it: **Settings > Apps > Installed apps > CreateAlbum**. If the program is open, you are asked
+   to close it, and it is closed for you. Your settings and log stay.
 
 Without installing: unzip `CreateAlbum.zip` and run `CreateAlbum.exe`.
 
@@ -220,6 +221,7 @@ ci/          checks used by GitHub Actions
 
 - The close-up can be moved: drag the picture or the frame on the small photo, and zoom with the mouse
   wheel.
+- Setup and uninstall close a running CreateAlbum, and nothing stays running after the window is closed.
 
 ### In 1.1.0
 
