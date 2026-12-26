@@ -1,0 +1,21 @@
+CreateAlbum uses these libraries. Each keeps its own licence.
+
+PySide6 and shiboken6 (Qt for Python)  LGPL-3.0      https://code.qt.io/cgit/pyside/pyside-setup.git/
+Pillow                                 MIT-CMU       https://github.com/python-pillow/Pillow
+pillow-heif                            BSD-3-Clause  https://github.com/bigcat88/pillow_heif
+  libheif (reads HEIC)                 LGPL-3.0      https://github.com/strukturag/libheif
+  libde265 (reads HEIC)                LGPL-3.0      https://github.com/strukturag/libde265
+NumPy                                  BSD-3-Clause  https://github.com/numpy/numpy
+img2pdf                                LGPL-3.0      https://gitlab.mister-muffin.de/josch/img2pdf
+pikepdf                                MPL-2.0       https://github.com/pikepdf/pikepdf
+lxml                                   BSD-3-Clause  https://github.com/lxml/lxml
+OpenCV (with its face finding model)   Apache-2.0    https://github.com/opencv/opencv
+  FFmpeg, inside the OpenCV package    LGPL-2.1      https://ffmpeg.org/
+Python (inside the Windows program)    PSF           https://www.python.org/
+
+The texts of the LGPL-3.0 and of the GPL-3.0 it builds on are in the licenses folder.
+
+HEIC: the Windows files of a GitHub release contain libheif built without the x265 encoder.
+The Linux files of CreateAlbum contain no libraries. On the first start they are downloaded
+from PyPI; the pillow-heif package there also includes x265 (GPL-2.0), which CreateAlbum
+does not use and does not ship.

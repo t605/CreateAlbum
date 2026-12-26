@@ -1,0 +1,152 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux (Ubuntu ${{ matrix.ubuntu }})
+    strategy:
+      fail-fast: false
+      matrix:
+        ubuntu: ["24.04", "26.04"]   # the bases of current Linux Mint versions
+    runs-on: ubuntu-${{ matrix.ubuntu }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Virtual screen and fonts
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q xvfb libegl1 libgl1 fonts-dejavu libxcb-cursor0 libxcb-icccm4 \
+            libxcb-keysyms1 libxcb-image0 libxcb-render-util0 libxcb-shape0 libxcb-xkb1 libxkbcommon-x11-0
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - name: README pictures and links exist in the repository
+        run: python ci/check_readme.py
+
+      - name: No personal paths or e-mail addresses in the repository
+        run: python ci/check_private.py
+
+      - run: pip install -r requirements-test.txt
+
+      - name: A-01..A-09 tests through the real window
+        run: xvfb-run -a -s "-screen 0 1920x1200x24" pytest -v -o faulthandler_timeout=300
+        env:
+          SCREENSHOTS_DIR: screenshots
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: screenshots-linux-${{ matrix.ubuntu }}
+          path: screenshots
+          retention-days: 3
+
+      - name: A-12 build the Linux package
+        run: |
+          python installer/build_deb.py dist/linux
+          python installer/pack_linux.py dist/linux/CreateAlbum-Linux.tar.gz \
+            dist/linux/CreateAlbum-Setup.deb dist/linux/CreateAlbum-Linux.zip
+          tar -tzf dist/linux/CreateAlbum-Linux.tar.gz
+          # the Linux files ship no libraries at all (and so no x265): they are fetched on first start
+          ! dpkg-deb --contents dist/linux/CreateAlbum-Setup.deb | grep -E '\.so|x265'
+          ! unzip -l dist/linux/CreateAlbum-Linux.zip | grep -E '\.so|\.whl|x265'
+
+      - name: A-12 install the package, start the program from it, remove it
+        run: |
+          sudo apt-get install -y -q ./dist/linux/CreateAlbum-Setup.deb
+          # the system's own python3, as on a home computer
+          home=(env PATH=/usr/sbin:/usr/bin:/sbin:/bin xvfb-run -a)
+          "${home[@]}" createalbum --selftest
+          status=0
+          "${home[@]}" timeout 20 createalbum || status=$?
+          test "$status" = 124   # 124: still running after 20 seconds, so the window stayed open
+          sudo apt-get remove -y -q createalbum
+          test ! -e /opt/createalbum/main.py
+
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}\.vcpkg-cache
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - run: pip install -r requirements-test.txt
+
+      - uses: actions/cache@v5
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-heif-${{ hashFiles('ci/build_heif.ps1') }}
+
+      - name: HEIC library without the x265 encoder, as in the release
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory -Force $env:VCPKG_DEFAULT_BINARY_CACHE | Out-Null
+          .\ci\build_heif.ps1 -Python (Get-Command python).Source
+          cmd /c ".\CreateAlbum.bat --setup-only"
+          if ($LASTEXITCODE -ne 0) { throw "setup failed" }
+          .\ci\build_heif.ps1 -Python "$env:LOCALAPPDATA\CreateAlbum\venv\Scripts\python.exe"
+
+      - name: A-01..A-09 tests through the real window
+        run: pytest -v -o faulthandler_timeout=300
+        env:
+          SCREENSHOTS_DIR: screenshots
+
+      - name: Build folders stay in the project unless the shared folders exist
+        shell: powershell
+        run: |
+          $base = Join-Path $env:RUNNER_TEMP 'layout'
+          $project = Join-Path $base 'Work In Progress\CreateAlbum'
+          New-Item -ItemType Directory -Force $project | Out-Null
+          $p = .\build_paths.ps1 -Root $project
+          if ($p.Shared -or $p.Release -ne (Join-Path $project 'dist\release')) { throw "without shared folders: $($p.Release)" }
+          New-Item -ItemType Directory -Force (Join-Path $base 'Finished tools') | Out-Null
+          $p = .\build_paths.ps1 -Root $project
+          if (-not $p.Shared -or $p.Release -ne (Join-Path $base 'Finished tools\CreateAlbum')) { throw "with Finished tools: $($p.Release)" }
+          if ($p.Logo -ne (Join-Path $base '_Shared\logo.ico')) { throw "logo: $($p.Logo)" }
+          Write-Host "build folders ok"
+
+      - name: A-10 the release build (build_release.ps1), with its self check (opens a HEIC)
+        shell: powershell
+        run: |
+          .\build_release.ps1
+          & "$env:LOCALAPPDATA\CreateAlbum\venv\Scripts\python.exe" ci\check_heif.py build\CreateAlbum
+          if ($LASTEXITCODE -ne 0) { throw "x265 check failed" }
+
+      - name: A-11 build Setup.exe (build_installer.ps1)
+        shell: powershell
+        run: .\build_installer.ps1 -Dest "$PWD\dist\release"
+
+      - name: A-11 silent install, start, uninstall
+        shell: powershell
+        run: .\ci\check_setup.ps1 -Setup "$PWD\dist\release\CreateAlbum-Setup.exe" -Screenshots "$PWD\screenshots"
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: screenshots-windows
+          path: screenshots
+          retention-days: 3

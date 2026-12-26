@@ -1,0 +1,38 @@
+# Python
+.venv/
+.venv-linux/
+__pycache__/
+
+# Photos and videos must never end up on GitHub (any letter case)
+*.[Jj][Pp][Gg]
+*.[Jj][Pp][Ee][Gg]
+*.[Pp][Nn][Gg]
+*.[Hh][Ee][Ii][CcFf]
+!ui_tests/data/iphone.heic
+!docs/screenshots/*.png
+*.[Ww][Ee][Bb][Pp]
+*.[Bb][Mm][Pp]
+*.[Tt][Ii][Ff]
+*.[Tt][Ii][Ff][Ff]
+*.[Gg][Ii][Ff]
+*.[Dd][Nn][Gg]
+*.[Mm][Oo][Vv]
+*.[Mm][Pp]4
+*.[Zz][Ii][Pp]
+album-selected*/
+
+# Build results
+build/
+dist/
+*.spec
+selftest.txt
+log.txt
+*.exe
+*.deb
+*.tar.gz
+
+# Saved albums, PDF files and logs
+album-*/
+album.json
+*.[Pp][Dd][Ff]
+*.log

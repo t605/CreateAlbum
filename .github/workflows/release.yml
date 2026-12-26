@@ -1,0 +1,66 @@
+name: Release build
+
+# Started by hand (Actions, Release build, Run workflow). Builds the files to give to others,
+# without the x265 HEIC encoder, and puts them into a DRAFT release for the owner to publish.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write   # to create the draft release
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}\.vcpkg-cache
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - uses: actions/cache@v5
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-heif-${{ hashFiles('ci/build_heif.ps1') }}
+
+      - name: Python environment, with the read-only HEIC library
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory -Force $env:VCPKG_DEFAULT_BINARY_CACHE | Out-Null
+          cmd /c ".\CreateAlbum.bat --setup-only"
+          if ($LASTEXITCODE -ne 0) { throw "setup failed" }
+          .\ci\build_heif.ps1 -Python "$env:LOCALAPPDATA\CreateAlbum\venv\Scripts\python.exe"
+
+      - name: Build the program and the installers
+        shell: powershell
+        run: |
+          .\build_release.ps1
+          .\build_installer.ps1 -Dest "$PWD\dist\release"
+          & "$env:LOCALAPPDATA\CreateAlbum\venv\Scripts\python.exe" ci\check_heif.py build\CreateAlbum
+          if ($LASTEXITCODE -ne 0) { throw "x265 check failed" }
+
+      - name: Install, start and remove Setup.exe
+        shell: powershell
+        run: .\ci\check_setup.ps1 -Setup "$PWD\dist\release\CreateAlbum-Setup.exe" -Screenshots "$PWD\screenshots"
+
+      - name: Draft release
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = (Select-String core\version.py -Pattern 'VERSION = "([0-9.]+)"').Matches[0].Groups[1].Value
+          $files = "dist\release\CreateAlbum-Setup.exe", "dist\release\CreateAlbum.zip",
+                   "dist\linux\CreateAlbum-Setup.deb", "dist\linux\CreateAlbum-Linux.tar.gz"
+          # through cmd: Windows PowerShell stops the step on a program's error output, even redirected
+          cmd /c "gh release view v$version >nul 2>&1"
+          if ($LASTEXITCODE -eq 0) {
+              gh release upload "v$version" $files --clobber
+          } else {
+              gh release create "v$version" $files --draft --title "CreateAlbum $version" --target $env:GITHUB_SHA --notes "Built by GitHub Actions. The Windows files read HEIC with libheif and libde265 and contain no x265."
+          }
+          if ($LASTEXITCODE -ne 0) { throw "release failed" }
